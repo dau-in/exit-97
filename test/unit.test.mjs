@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyBps, normalizeRom } from '../public/js/bps.js';
+import { makeBps, crc32, forceCrc, testRom, SMW_CRC } from './helpers.mjs';
+import { GET as download } from '../api/download.js';
+import { matches, slim } from '../lib/smwc.js';
+import { currentTheme } from '../public/js/themes.js';
+import { CAROLS, parse, compose } from '../public/js/carols.js';
+import { tick, years, yearOf, merge } from '../public/js/logbook.js';
+import { pack, unpack, conflicts, restore } from '../public/js/backup.js';
+import { zipSync } from '../public/vendor/fflate.js';
+
+const src = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) & 255);
+
+test('crc32 known value', () => assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926));
+
+test('BPS: all four commands, negative offsets and overlapping copy', () => {
+  const out = new Uint8Array(1500);
+  out.set(src.subarray(0, 300), 0);            // SourceRead
+  out.set([1, 2, 3], 300);                     // TargetRead
+  out.set(src.subarray(500, 700), 303);        // SourceCopy +500
+  out.set(src.subarray(100, 200), 503);        // SourceCopy -600
+  for (let i = 603; i < 1500; i++) out[i] = out[i - 303]; // overlapping TargetCopy
+  const p = makeBps(src, out, [[0, 300], [1, 3, [1, 2, 3]], [2, 200, 500], [2, 100, -600], [3, 897, 300]]);
+  assert.deepEqual(applyBps(p, src), out);
+  assert.throws(() => applyBps(p, src.slice(1)), /different ROM/);
+  const broken = p.slice(); broken[30] ^= 1;
+  assert.throws(() => applyBps(broken, src), /damaged/);
+  assert.throws(() => applyBps(new Uint8Array(50), src), /not a BPS patch/);
+});
+
+test('ROM: strips the header and checks the CRC', () => {
+  const rom = forceCrc(testRom(0x7c00), SMW_CRC, 0x70000);
+  assert.ok(normalizeRom(rom).ok);
+  const smc = new Uint8Array(rom.length + 512); smc.set(rom, 512);
+  assert.ok(normalizeRom(smc).ok);
+  assert.ok(!normalizeRom(testRom(1)).ok);
+});
+
+test('the download proxy refuses paths and URLs', async () => {
+  for (const q of ['id=1&file=../x.zip', 'id=a&file=x.zip', 'id=1&file=x.exe', 'id=1&file=https://e.com/x.zip', '']) {
+    assert.equal((await download(new Request('http://x/api/download?' + q))).status, 400, q);
+  }
+});
+
+test('slim keeps the file name and drops foreign images', () => {
+  const h = slim({ id: 1, name: 'x', download_url: 'https://dl.smwcentral.net/1/A%20%26%20B.zip', images: ['https://evil/x.png', 'https://dl.smwcentral.net/image/1.png'] });
+  assert.equal(h.file, 'A & B.zip'); assert.equal(h.images.length, 1);
+});
+
+test('themes follow the calendar, across the new year', () => {
+  assert.ok(currentTheme(new Date(2026, 11, 25)).inSeason);
+  assert.ok(currentTheme(new Date(2027, 0, 6)).inSeason);
+  assert.ok(!currentTheme(new Date(2027, 0, 7)).inSeason);
+  assert.ok(!currentTheme(new Date(2026, 10, 30)).inSeason);
+});
+
+test('local filters match like the API ones', () => {
+  const h = { name: 'Snow Land', types: ['kaizo'], level: 'diff_3', tags: ['vanilla'], demo: true };
+  const none = { q: '', type: '', levels: [], tag: '', finished: false };
+  assert.ok(matches(h, none));
+  assert.ok(matches(h, { ...none, q: 'snow', type: 'kaizo', levels: ['diff_2', 'diff_3'], tag: 'vanilla' }));
+  for (const f of [{ q: 'sun' }, { type: 'puzzle' }, { levels: ['diff_1'] }, { tag: 'variety' }, { finished: true }]) assert.ok(!matches(h, { ...none, ...f }));
+});
+
+test('carols: the tune and the chords last the same', () => {
+  for (const c of CAROLS) {
+    const beats = parse(c.tune).reduce((n, x) => n + x.beats, 0), bars = c.chords.split(' ').length * c.meter;
+    assert.ok(Math.abs(beats - c.pickup - bars) <= c.pickup, `${c.name}: ${beats} beats, ${bars} in bars`);
+    assert.ok(compose(c).every((e) => e.t >= 0 && (e.voice === 'bells' || (e.f > 40 && e.f < 3000))), c.name);
+  }
+});
+
+test('logbook: December goes first, and merging twice changes nothing', () => {
+  const log = {};
+  tick(log, '1', { name: 'One', id: 1, authors: ['A', 'B'] }, 60, '2026-12-24'); tick(log, '1', { name: 'One', id: 1 }, 30, '2026-12-24');
+  tick(log, '1', { name: 'One', id: 1 }, 10, '2026-03-01'); tick(log, '2', { name: 'Two' }, 10, '2025-12-31');
+  assert.deepEqual(years(log), ['2026', '2025']);
+  const y = yearOf(log, '2026'); assert.deepEqual([y.december.length, y.december[0].seconds, y.rest[0].seconds], [1, 90, 10]);
+  assert.deepEqual(merge(merge({}, log), log), log);
+  const odd = JSON.parse('{"__proto__":{"name":"x","days":{"2026-01-01":5}},"9":{"name":"n","days":{"nope":1,"2026-01-01":-4}},"8":null}');
+  assert.deepEqual(merge({}, odd)['9'].days, {}); assert.equal({}.days, undefined);
+});
+
+test('backup: everything comes back, and nothing else gets in', async () => {
+  const fake = (o) => { const m = new Map(Object.entries(o)); return { m, keys: async () => [...m.keys()], get: async (k) => m.get(k), set: async (k, v) => void m.set(k, v) }; };
+  const u8 = (...a) => Uint8Array.from(a), key = '5:a/First: one.bps';
+  const db = fake({ rom: u8(9, 9), cfg: {}, folder: {}, [`sram:${key}`]: u8(1, 2), [`state:${key}:3`]: { state: u8(3), thumb: u8(4), at: 7 }, [`patch:${key}`]: u8(5), 'sram:gone': u8(6) });
+  const recent = [{ key, hack: { id: 5, name: 'A / <b>', authors: ['Z'], images: ['https://dl.smwcentral.net/image/1.png', 'https://evil.example/x'], junk: 1 } }];
+  const zip = await pack(db, { recent, log: {}, cfg: { filter: 'crt' } }), b = unpack(zip);
+  assert.deepEqual([...b.values.keys()].sort(), [`patch:${key}`, 'sram:gone', `sram:${key}`, `state:${key}:3`].sort());
+  assert.deepEqual(b.recent[0].hack, { id: 5, name: 'A / <b>', authors: ['Z'], images: ['https://dl.smwcentral.net/image/1.png'] });
+  const empty = fake({}); assert.deepEqual(await conflicts(empty, b), []); await restore(empty, b);
+  assert.deepEqual([...empty.m.get(`state:${key}:3`).state], [3]); assert.equal(empty.m.get('rom'), undefined);
+  assert.deepEqual(await conflicts(fake({ 'sram:gone': u8(0) }), b), ['sram:gone']);
+  const bad = zipSync({ 'exit97.json': new TextEncoder().encode(JSON.stringify({ app: 'exit97', version: 1, items: [{ key: 'rom', file: 'x' }, { key: 'sram:1', file: 'missing' }] })), x: u8(1) });
+  assert.equal(unpack(bad).values.size, 0);
+  assert.throws(() => unpack(zipSync({ a: u8(1) })), /not an Exit 97 backup/);
+});
