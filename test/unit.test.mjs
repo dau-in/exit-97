@@ -9,6 +9,7 @@ import { CAROLS, parse, compose } from '../public/js/carols.js';
 import { tick, years, yearOf, merge } from '../public/js/logbook.js';
 import { pack, unpack, conflicts, restore } from '../public/js/backup.js';
 import { zipSync } from '../public/vendor/fflate.js';
+import { server } from '../server.mjs';
 
 const src = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) & 255);
 
@@ -96,4 +97,13 @@ test('backup: everything comes back, and nothing else gets in', async () => {
   const bad = zipSync({ 'exit97.json': new TextEncoder().encode(JSON.stringify({ app: 'exit97', version: 1, items: [{ key: 'rom', file: 'x' }, { key: 'sram:1', file: 'missing' }] })), x: u8(1) });
   assert.equal(unpack(bad).values.size, 0);
   assert.throws(() => unpack(zipSync({ a: u8(1) })), /not an Exit 97 backup/);
+});
+
+test('the local server finds the page and stays inside public', async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const get = (p) => fetch(`http://127.0.0.1:${server.address().port}${p}`);
+  assert.match(await (await get('/')).text(), /<title>Exit 97/);
+  assert.equal((await get('/js/app.js')).headers.get('content-type'), 'text/javascript');
+  for (const p of ['/..%2fpackage.json', '/..%5cpackage.json', '/%5c..%5cpackage.json', '/nope']) assert.equal((await get(p)).status, 404, p);
+  server.close(); server.closeAllConnections();
 });

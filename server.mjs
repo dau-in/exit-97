@@ -1,7 +1,7 @@
 // Local server with no dependencies: serves public/ and runs the same api/ functions as Vercel.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { join, normalize, extname } from 'node:path';
+import { join, extname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import * as search from './api/search.js';
@@ -22,7 +22,9 @@ export const server = createServer(async (req, res) => {
       else res.end();
       return;
     }
-    const path = normalize(decodeURIComponent(url.pathname)).replace(/\/$/, '/index.html');
+    // URLs use forward slashes everywhere, Windows included
+    const path = posix.normalize(decodeURIComponent(url.pathname)).replace(/\/$/, '/index.html');
+    if (path.includes('\\')) throw new Error('No backslashes in a URL');
     const body = await readFile(join(ROOT, path));
     res.writeHead(200, { 'Content-Type': MIME[extname(path)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(body);
