@@ -7,7 +7,7 @@ import { unzipSync } from '../public/vendor/fflate.js';
 const only = process.argv[2];
 
 async function desk() {
-  const { out, base, browser, page, url, errors, kv, until, msg, playing, menu, pick, step } = await setup({ target: clockRom() });
+  const { out, base, browser, page, url, server, errors, kv, until, msg, playing, menu, pick, step } = await setup({ target: clockRom() });
   try {
     await page.clock.setFixedTime(new Date(2026, 11, 24, 20));
     await page.addInitScript(() => { window.showDirectoryPicker = () => navigator.storage.getDirectory(); }); // a real folder handle, without the system dialog
@@ -18,17 +18,17 @@ async function desk() {
     await page.click('.info .go'); await pick('#rom .go', 'smw.sfc', base); await playing();
 
     const frames = async () => { await page.keyboard.press('Escape'); await page.waitForSelector('#pause'); await page.waitForTimeout(500); const s = await kv('sram:1'); await page.keyboard.press('Escape'); await playing(); return s[0] | s[1] << 8; };
-    await page.waitForTimeout(2500); const a = await frames();
+    let a = 0; const start = await frames(); await until(async () => (a = await frames()) > start + 20, 'the game to move'); // without a GPU it crawls, so wait for the game and not for the clock
     await page.waitForTimeout(500); await page.keyboard.down('Backspace'); await page.waitForTimeout(300);
     await page.screenshot({ path: `${out}/rewind.png` });
-    await page.waitForTimeout(1700); await page.keyboard.up('Backspace'); const b = await frames();
-    assert.ok(b < a, `${a} ${b}`); step('rewind takes the game back');
-    await page.waitForTimeout(1500); const c = await frames(); assert.ok(c > b + 20, `${b} ${c}`); if (process.env.VERBOSE) console.log({ a, b, c }); step('and it goes on from there');
+    let b = a; await until(async () => (b = await frames()) < a, 'rewind'); await page.keyboard.up('Backspace'); step('rewind takes the game back');
+    let c = b; await until(async () => (c = await frames()) > a, 'the game to go on'); if (process.env.VERBOSE) console.log({ a, b, c }); step('and it goes on from there');
     await page.evaluate(() => { const pad = { id: 'Test (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; window.pad = pad; navigator.getGamepads = () => [pad, null, null, null]; const e = new Event('gamepadconnected'); e.gamepad = pad; dispatchEvent(e); });
     await page.waitForTimeout(2000); const d = await frames();
-    await page.evaluate(() => { pad.buttons[6] = { pressed: true, touched: true, value: 1 }; pad.timestamp++; }); await page.waitForTimeout(2000);
+    await page.evaluate(() => { pad.buttons[6] = { pressed: true, touched: true, value: 1 }; pad.timestamp++; });
+    await until(async () => await frames() < d, 'the left trigger');
     await page.evaluate(() => { pad.buttons[6] = { pressed: false, touched: false, value: 0 }; pad.timestamp++; });
-    const e = await frames(); assert.ok(e < d, `${d} ${e}`); step('the left trigger of a gamepad rewinds too');
+    step('the left trigger of a gamepad rewinds too');
 
     await page.keyboard.press('F2'); await msg('State 0 saved'); await menuFromGame();
     async function menuFromGame() { await page.keyboard.press('Escape'); await page.waitForSelector('#pause'); await menu('Game', 'Quit'); await page.waitForSelector('#load .card'); }
@@ -67,7 +67,7 @@ async function desk() {
     await menu('Misc', 'Backup'); await page.click('#backup button:has-text("Change folder")'); await page.waitForSelector('#restore');
     assert.match(await page.textContent('#restore'), /already has a backup/); step('a folder with an older backup is never overwritten without asking');
     assert.deepEqual(errors, []); step('no JavaScript errors on the desk');
-  } catch (e) { await page.screenshot({ path: `${out}/failure-desk.png` }); console.error(e, errors); process.exitCode = 1; } finally { await browser.close(); }
+  } catch (e) { await page.screenshot({ path: `${out}/failure-desk.png` }); console.error(e, errors); process.exitCode = 1; } finally { await browser.close(); server.close(); server.closeAllConnections(); }
 }
 
 async function phone() {
