@@ -1,0 +1,16 @@
+node_modules/
+.vercel/
+.env*
+
+# Never commit ROMs, patches or saves
+*.sfc
+*.smc
+*.bps
+*.srm
+*.zip
+
+# Agent-only material, kept local
+.claude/
+CLAUDE.local.md
+
+test/shots/
