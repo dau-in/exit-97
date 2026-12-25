@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Exit 97</title>
+<meta name="description" content="A simple way to play Super Mario World ROM hacks. Pick one, press load.">
+<meta name="theme-color" content="#7a1230">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icons/favicon-16.png" sizes="16x16">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="preload" href="fonts/exit97.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage"></div>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div id="gui">
+  <nav id="bar" aria-label="Main menu"></nav>
+  <main id="desk"></main>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="splash"><img src="icons/logo.png" alt="Exit 97"><p>One more exit</p></div>
+<div id="msg" role="status"></div>
+<input type="file" id="pick" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
