@@ -18,6 +18,11 @@ vec3 bil(vec2 p, vec2 k) {
   vec2 q = p - .5, i = floor(q), f = clamp((q - i - .5) * k + .5, 0., 1.);
   return mix(mix(px(i), px(i + vec2(1., 0.)), f.x), mix(px(i + vec2(0., 1.)), px(i + 1.), f.x), f.y);
 }
+// The same along a single source line, for half the reads.
+vec3 row(float x, float y, float k) {
+  float q = x - .5, i = floor(q);
+  return mix(px(vec2(i, y)), px(vec2(i + 1., y)), clamp((q - i - .5) * k + .5, 0., 1.));
+}
 bool same(vec3 a, vec3 b) { return dot(abs(a - b), vec3(1.)) < .02; }
 // Scale2x: rounds a corner when the two neighbours that meet there agree.
 vec3 scale2x(vec2 p) {
@@ -29,12 +34,12 @@ vec3 scale2x(vec2 p) {
 const mat3 YIQ = mat3(.299, .596, .211, .587, -.274, -.523, .114, -.322, .312);
 const mat3 RGB = mat3(1., 1., 1., .956, -.272, -1.106, .621, -.647, 1.703);
 vec3 line(float x, float y) {
-  vec3 c = bil(vec2(x, y), vec2(mix(2.2, 1.2, bleed), 1e4));
-  if (bleed > 0.) {
+  vec3 c = row(x, y, mix(2.2, 1.2, bleed));
+#ifdef BLEED
     vec3 s = vec3(0.); float w = 0.;
-    for (int i = -4; i <= 4; i++) { float g = exp(-float(i * i) / 7.); s += YIQ * bil(vec2(x - .8 + float(i), y), vec2(1., 1e4)) * g; w += g; }
+    for (int i = -4; i <= 4; i++) { float g = exp(-float(i * i) / 7.); s += YIQ * row(x - .8 + float(i), y, 1.) * g; w += g; }
     c = RGB * vec3((YIQ * c).r, mix((YIQ * c).gb, s.gb / w, bleed));
-  }
+#endif
   return pow(clamp(c, 0., 1.), vec3(2.2));
 }
 
@@ -66,19 +71,20 @@ void main() {
     return;
   }
   // Each source line is a beam: brighter ones are wider, which is what closes the gaps in whites.
-  vec3 sum = vec3(0.);
+  vec3 sum = vec3(0.), flat_;
   float y0 = floor(p.y);
   for (int i = -1; i <= 1; i++) {
     float y = y0 + float(i) + .5, d = p.y - y;
     vec3 c = line(p.x, y), w = mix(vec3(.28), vec3(.43), sqrt(c));
     sum += c * exp(-d * d / (w * w));
+    if (i == 0) flat_ = c;
   }
-  vec3 flat_ = line(p.x, y0 + .5), c = mix(flat_, sum, scan);
-  if (glow > 0.) {
+  vec3 c = mix(flat_, sum, scan);
+#ifdef GLOW
     vec3 g = vec3(0.);
     for (int i = 0; i < 8; i++) { float a = float(i) * .7854; g += pow(bil(p + vec2(cos(a), sin(a)) * 2.4, vec2(1.)), vec3(2.2)); }
     c += g / 8. * glow;
-  }
+#endif
   float m = mod(gl_FragCoord.x - .5, 3.);
   vec3 stripe = m < .5 ? vec3(1., .0, .0) : m < 1.5 ? vec3(0., 1., 0.) : vec3(0., 0., 1.);
   c *= mix(vec3(1.), stripe * 1.2 + .6, mask);
@@ -100,25 +106,36 @@ export class Tube {
     this.canvas = document.createElement('canvas');
     const gl = this.gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('No WebGL for the filters');
-    const prog = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-      gl.attachShader(prog, s);
-    }
-    gl.linkProgram(prog); gl.useProgram(prog);
+    this.programs = {};
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const p = gl.getAttribLocation(prog, 'p');
-    gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    this.at = Object.fromEntries(['size', 'kind', 'scan', 'mask', 'bleed', 'glow', 'curve', 'back'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    this.use(''); // a shader that does not compile has to fail here, where the caller can do without it
     const loop = () => { if (this.dead) return; this.id = requestAnimationFrame(loop); this.draw(); };
     loop();
   }
-  set(filter, curved) { this.look = { kind: 0, scan: 0, mask: 0, bleed: 0, glow: 0, ...FILTERS[filter], curve: curved ? 1 : 0 }; }
+  // GPUs tend to run both sides of an if, so each filter gets the shader without the parts it does not use.
+  use(defines) {
+    const { gl } = this;
+    this.programs[defines] ??= (() => {
+      const prog = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, defines + FRAG]]) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        gl.attachShader(prog, s);
+      }
+      gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog);
+      return { prog, at: Object.fromEntries(['size', 'kind', 'scan', 'mask', 'bleed', 'glow', 'curve', 'back'].map((n) => [n, gl.getUniformLocation(prog, n)])) };
+    })();
+    gl.useProgram(this.programs[defines].prog); this.at = this.programs[defines].at;
+  }
+  set(filter, curved) {
+    this.look = { kind: 0, scan: 0, mask: 0, bleed: 0, glow: 0, ...FILTERS[filter], curve: curved ? 1 : 0 };
+    this.use((this.look.bleed ? '#define BLEED\n' : '') + (this.look.glow ? '#define GLOW\n' : ''));
+  }
   resize(w, h) { this.canvas.width = w; this.canvas.height = h; }
   draw() {
     const { gl, at, look, canvas: c } = this;
