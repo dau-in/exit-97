@@ -1,4 +1,4 @@
-"""Draws the logo and every app icon from one set of pixels, always scaled by whole numbers.
+"""Draws the logo, every app icon and the README signs from one set of pixels, always scaled by whole numbers.
 Usage: pip install pillow && python tools/make-icons.py"""
 import os
 from PIL import Image
@@ -56,3 +56,21 @@ a.panel(47, 0, 48, 19); a.exit(56, 5, 2); a.panel(0, 16, 104, 50)
 a.stamp(NINE, 10, 23, LO, 3); a.stamp(SEVEN, 41, 23, LO, 3); a.stamp(ARROW, 75, 28, LO, 3)
 a.stamp(NINE, 9, 22, WHITE, 3); a.stamp(SEVEN, 40, 22, WHITE, 3); a.stamp(ARROW, 74, 27, GOLD, 3)
 a.save('logo.png')
+
+OUT = os.path.join(os.path.dirname(__file__), '../docs/media/signs'); os.makedirs(OUT, exist_ok=True)
+SIGNS = {                                                    # one road sign per README section, # is white and o is gold
+    'game': '.######## ######### ##ooooo## ##ooooo## ##ooooo## ######### ######### #.#.#.#.# #.#.#.#.#',
+    'features': '....o.... ....o.... ...ooo... ooooooooo .ooooooo. ..ooooo.. ..ooooo.. .ooo.ooo. .o.....o.',
+    'video': '..#...#.. ...#.#... ######### #.....#.# #.ooo.### #.ooo.#.# #.....### ######### .#.....#.',
+    'controls': '......... .#######. ######### ##.####o# #...##o## ##.####o# ######### ###...### .#.....#.',
+    'run': '.oo...... .oooo.... .oooooo.. .oooooooo .oooooooo .oooooo.. .oooo.... .oo...... .........',
+    'hood': '...###... .#.###.#. ..#####.. ###ooo### ###ooo### ###ooo### ..#####.. .#.###.#. ...###...',
+    'limits': '....o.... ...ooo... ...o.o... ..oo.oo.. ..oo.oo.. .ooo.ooo. .ooooooo. oooo.oooo ooooooooo',
+    'credits': '......... .oo...oo. oooo.oooo ooooooooo ooooooooo .ooooooo. ..ooooo.. ...ooo... ....o....',
+    'license': '.######.. .#....##. .#.oo.### .#......# .#.oooo.# .#......# .#.oooo.# .#......# .########',
+}
+for name, rows in SIGNS.items():
+    a = Art(16, 16); a.panel(0, 0, 16, 16)
+    a.stamp([r.replace('o', '.') for r in rows.split()], 4, 4, WHITE)
+    a.stamp([r.replace('#', '.').replace('o', '#') for r in rows.split()], 4, 4, GOLD)
+    a.save(name + '.png', 4)

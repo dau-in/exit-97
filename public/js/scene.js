@@ -21,7 +21,7 @@ function random(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function paintLand(w, h) {
+export function paintLand(w, h, cast = true) {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const x = c.getContext('2d'), rnd = random(97);
   const box = (col, a, b, bw, bh) => { x.fillStyle = col; x.fillRect(a | 0, b | 0, bw | 0, bh | 0); };
@@ -79,7 +79,7 @@ function paintLand(w, h) {
   for (const f of [.02, .2, .34, .61, .72]) pine(w * f | 0, front(w * f) + 3 | 0, 5);
 
   const put = (name, a) => x.drawImage(sprite(name), a | 0, (front(a + 8) | 0) - 12);
-  put('snowman', cx + 40); put('gift', w * .56); put('reindeer', w * .8);
+  if (cast) { put('snowman', cx + 40); put('gift', w * .56); put('reindeer', w * .8); }
 
   // the sign, right
   const sx = w - Math.max(74, w * .12) | 0, sy = front(sx) - 26 | 0;
