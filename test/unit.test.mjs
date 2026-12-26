@@ -10,6 +10,7 @@ import { tick, years, yearOf, merge } from '../public/js/logbook.js';
 import { pack, unpack, conflicts, restore } from '../public/js/backup.js';
 import { zipSync } from '../public/vendor/fflate.js';
 import { server } from '../server.mjs';
+import { Pace, stretch } from '../public/js/pace.js';
 
 const src = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) & 255);
 
@@ -97,6 +98,25 @@ test('backup: everything comes back, and nothing else gets in', async () => {
   const bad = zipSync({ 'exit97.json': new TextEncoder().encode(JSON.stringify({ app: 'exit97', version: 1, items: [{ key: 'rom', file: 'x' }, { key: 'sram:1', file: 'missing' }] })), x: u8(1) });
   assert.equal(unpack(bad).values.size, 0);
   assert.throws(() => unpack(zipSync({ a: u8(1) })), /not an Exit 97 backup/);
+});
+
+test('sound: the reserve grows when it runs dry, refills, and ignores a pause', () => {
+  const p = new Pace(), rate = 48000, piece = 800, first = p.reserve;
+  let now = 0, end = 0, gaps = 0;
+  const run = (seconds, stall = 0) => { for (const until = now + seconds; now < until; now += piece / rate) { const { at, length } = p.next(now, piece, rate); assert.ok(at >= end - 1e-9); if (at > end + 1e-9) gaps++; end = at + length / rate; } now += stall; };
+  run(5); assert.equal(gaps, 1); assert.equal(p.reserve, first);        // only the start
+  run(5, .06); run(20); assert.equal(gaps, 2); assert.ok(p.reserve > first);
+  for (let i = 0; i < 6; i++) run(5, .05);                              // the same machine keeps stalling
+  const before = gaps; for (let i = 0; i < 6; i++) run(5, .05);
+  assert.equal(gaps, before, 'the reserve now covers the stalls');
+  const size = p.reserve; run(1, 3); run(1); assert.equal(p.reserve, size);
+});
+
+test('sound: a stretched piece keeps its shape and its seam', () => {
+  const wave = Float32Array.from({ length: 480 }, (_, i) => Math.sin((i + 1) / 20)), out = new Float32Array(487);
+  assert.equal(stretch(wave, out, 0), wave.at(-1)); assert.ok(Math.abs(out.at(-1) - wave.at(-1)) < 1e-6);
+  let last = 0; for (const v of out) { assert.ok(Math.abs(v - last) < .06); last = v; }
+  const same = new Float32Array(480); stretch(wave, same, 0); assert.ok(same.every((v, i) => Math.abs(v - wave[i]) < 1e-6));
 });
 
 test('the local server finds the page and stays inside public', async () => {

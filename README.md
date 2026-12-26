@@ -138,6 +138,7 @@ public/js/
   scene.js        sky, land, weather, and the snow on the windows
   themes.js       which theme goes with which dates
   player.js       Snes9x, saves and states
+  pace.js         keeps the sound from cutting out on slow phones
   tube.js         the filters
   bps.js          BPS patching and CRC32
   touch.js        the pad for phones

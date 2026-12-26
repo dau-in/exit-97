@@ -1,6 +1,7 @@
 import { Nostalgist } from '../vendor/nostalgist.js';
 import { unzipSync } from '../vendor/fflate.js';
 import * as db from './db.js';
+import { paced } from './pace.js';
 
 // The core comes from its own project on a CDN (it is not redistributed here) and stays cached.
 const CORE_URL = 'https://cdn.jsdelivr.net/gh/arianrhodsandlot/retroarch-emscripten-build@v1.22.2/retroarch/snes9x_libretro.zip';
@@ -41,6 +42,8 @@ export class Player {
     canvas.getContext = (type, options) => context(type, { ...options, preserveDrawingBuffer: true });
     document.getElementById('stage').replaceChildren(canvas);
     const input = Object.fromEntries(Object.entries(keys).map(([b, code]) => [b === 'rewind' ? 'input_rewind' : `input_player1_${b}`, raKey(code) ?? 'nul']));
+    const own = Object.getOwnPropertyDescriptor(window, 'AudioContext'), Native = window.AudioContext ?? window.webkitAudioContext;
+    if (Native) window.AudioContext = paced(Native); // the emulator makes its own while it starts
     try {
       p.n = await Nostalgist.launch({
         core,
@@ -55,7 +58,7 @@ export class Player {
           rewind_enable: true, rewind_granularity: 2, rewind_buffer_size: 48, input_rewind_btn: 6,
           savestate_auto_load: false, video_font_enable: false },
       });
-    } catch (e) { canvas.remove(); throw e; }
+    } catch (e) { canvas.remove(); throw e; } finally { if (own) Object.defineProperty(window, 'AudioContext', own); else delete window.AudioContext; }
     p.timer = setInterval(() => { if (!p.paused) p.saveSram().catch(console.error); }, 10000);
     return p;
   }
