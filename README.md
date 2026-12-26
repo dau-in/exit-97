@@ -1,6 +1,8 @@
 <div align="center">
 
+<a href="https://exit97.vercel.app/">
 <img src="docs/media/banner.gif" width="840" alt="Exit 97: the title card, then the hack browser, with snow falling" />
+</a>
 
 # Exit 97
 
@@ -8,7 +10,10 @@
 
 The game has 96 exits. The hacks are the next one.
 
+### [Play it at exit97.vercel.app](https://exit97.vercel.app/)
+
 <p>
+<a href="https://exit97.vercel.app/"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-0f7a50?style=flat-square&labelColor=1a1240" /></a>
 <img alt="No build" src="https://img.shields.io/badge/build-none-c92a45?style=flat-square&labelColor=1a1240" />
 <img alt="No dependencies" src="https://img.shields.io/badge/npm%20install-not%20needed-0f7a50?style=flat-square&labelColor=1a1240" />
 <img alt="Snes9x" src="https://img.shields.io/badge/core-Snes9x%20WASM-422d84?style=flat-square&labelColor=1a1240" />
