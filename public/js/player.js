@@ -2,6 +2,7 @@ import { Nostalgist } from '../vendor/nostalgist.js';
 import { unzipSync } from '../vendor/fflate.js';
 import * as db from './db.js';
 import { paced } from './pace.js';
+import { WIRING } from './pads.js';
 
 // The core comes from its own project on a CDN (it is not redistributed here) and stays cached.
 const CORE_URL = 'https://cdn.jsdelivr.net/gh/arianrhodsandlot/retroarch-emscripten-build@v1.22.2/retroarch/snes9x_libretro.zip';
@@ -52,10 +53,10 @@ export class Player {
         size: { width: 1024, height: 896 },
         style: { width: '', height: '', position: 'static', backgroundColor: '#000' },
         ...(p.sram && { sram: new Blob([p.sram]) }),
-        retroarchConfig: { ...input, aspect_ratio_index: 24, video_smooth: false, // 24 is full: the page decides the shape
+        retroarchConfig: { ...input, ...WIRING, aspect_ratio_index: 24, video_smooth: false, // 24 is full: the page decides the shape
           audio_volume: decibels(volume),
-          // Every other frame is kept, so going back runs at twice the speed. Button 6 is the left trigger, which the SNES never had.
-          rewind_enable: true, rewind_granularity: 2, rewind_buffer_size: 48, input_rewind_btn: 6,
+          // Every other frame is kept, so going back runs at twice the speed.
+          rewind_enable: true, rewind_granularity: 2, rewind_buffer_size: 48,
           savestate_auto_load: false, video_font_enable: false },
       });
     } catch (e) { canvas.remove(); throw e; } finally { if (own) Object.defineProperty(window, 'AudioContext', own); else delete window.AudioContext; }

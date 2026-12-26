@@ -72,11 +72,28 @@ try {
   await until(async () => (await kv('sram:1'))[0] === s1[0] + 1, 'SRAM carries on'); step('the save carries on between sessions');
   await page.keyboard.press('Escape'); await playing();
 
-  await page.evaluate(() => { const pad = { id: 'Test (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; window.pad = pad; navigator.getGamepads = () => [pad, null, null, null]; const e = new Event('gamepadconnected'); e.gamepad = pad; dispatchEvent(e); });
-  await page.waitForTimeout(400);
-  await page.evaluate(() => { pad.buttons[14] = { pressed: true, touched: true, value: 1 }; pad.timestamp++; }); await page.waitForTimeout(400); // d-pad left
-  await page.keyboard.press('Escape');
-  await until(async () => (await kv('sram:1'))[2] === 0x02, 'gamepad'); step('a gamepad reaches the game');
+  assert.equal(await page.textContent('#padstate'), 'No gamepad');
+  await page.evaluate(() => plug('Xbox 360 Controller (XInput STANDARD GAMEPAD)')); await msg('Gamepad ready: Xbox 360 Controller (XInput)');
+  const tap = (i, n = 6) => page.evaluate(async ([i, n]) => { press(i); await frames(n); press(i, false); await frames(n); }, [i, n]);
+  const pad2 = async (what, want) => { await page.keyboard.press('Escape'); await until(async () => (await kv('sram:1'))[2] === want, what); await page.keyboard.press('Escape'); await playing(); };
+  await tap(14); await pad2('d-pad left', 0x02); step('a gamepad reaches the game');
+  await page.evaluate(() => { pad.axes = [1, 0, 0, 0]; }); await page.waitForTimeout(300); await page.evaluate(() => { pad.axes = [0, 0, 0, 0]; }); await pad2('stick right', 0x01); step('the stick is a d-pad too');
+
+  await tap(7); await page.waitForSelector('#pause'); assert.equal(await page.textContent('#padstate'), 'XInput gamepad');
+  await menu('Config', 'Controls'); assert.match(await page.textContent('#keys'), /Xbox 360 Controller.*XInput mode/s);
+  await page.evaluate(() => press(1)); await page.waitForSelector('#is-a.lit'); await page.screenshot({ path: `${out}/controls.png` }); await page.evaluate(() => press(1, false));
+  await page.click('#keys button[value="pad up"]'); await tap(3);
+  assert.deepEqual([await page.textContent('#keys button[value="pad up"]'), await page.textContent('#keys button[value="pad x"]')], ['Y', 'Up']);
+  await page.click('#keys .title button'); await page.keyboard.press('Escape'); await playing(); await page.waitForTimeout(200);
+  await tap(3); await pad2('Y now goes up', 0x08); step('its buttons can be changed in the middle of a game');
+
+  await tap(7); await page.waitForSelector('#pause'); await tap(13, 2); await tap(13, 2); assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Save stateF2');
+  await tap(1, 2); await playing(); step('the menus work from the gamepad');
+  await page.evaluate(() => unplug()); await page.waitForSelector('#pause'); assert.equal(await page.textContent('#padstate'), 'No gamepad'); await page.keyboard.press('Escape'); await playing(); step('losing the gamepad pauses the game');
+
+  await page.mouse.move(300, 300); await page.mouse.move(400, 320); await page.waitForSelector('#strip', { state: 'visible' }); await page.screenshot({ path: `${out}/strip.png` });
+  await page.click('#strip button:has-text("Save state")'); await msg('State 0 saved'); assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+  await page.mouse.move(400, 420); await page.waitForSelector('#strip', { state: 'hidden' }); await page.mouse.move(400, 300); await page.click('#strip button:has-text("Menu")'); await page.waitForSelector('#pause'); step('moving the mouse shows a way out of the game');
 
   await menu('Game', 'Quit'); await page.click('#load button:has-text("Played")'); await page.waitForSelector('.card:has-text("Second") + .card, .card + .card');
   assert.ok((await page.getAttribute('.card img', 'src')).startsWith('blob:')); await page.waitForTimeout(200); await page.screenshot({ path: `${out}/played.png` }); step('played hacks are listed with a picture of where you left them');

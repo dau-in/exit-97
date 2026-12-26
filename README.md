@@ -71,7 +71,7 @@ itself.
 
 <table>
 <tr>
-<td align="center" valign="top" width="25%"><img src="docs/media/figures/finding.png" width="176" alt="" /><br /><b>Finding one</b><br /><sub>Filters by difficulty, type and style, or SURPRISE ME.</sub></td>
+<td align="center" valign="top" width="25%"><img src="docs/media/figures/finding.png" width="176" alt="" /><br /><b>Finding one</b><br /><sub>The best of all time first, by votes. Filters, or SURPRISE ME.</sub></td>
 <td align="center" valign="top" width="25%"><img src="docs/media/figures/states.png" width="176" alt="" /><br /><b>Coming back</b><br /><sub>A save and ten state slots per hack, with a picture of each.</sub></td>
 <td align="center" valign="top" width="25%"><img src="docs/media/figures/backup.png" width="176" alt="" /><br /><b>Backups</b><br /><sub>Everything in one zip, the saves as plain <code>.srm</code> files.</sub></td>
 <td align="center" valign="top" width="25%"><img src="docs/media/figures/phone.png" width="176" alt="" /><br /><b>Phones</b><br /><sub>A thumb between Y and B holds both: run and jump.</sub></td>
@@ -109,7 +109,11 @@ same rewind.
 | X / Y | <kbd>S</kbd> / <kbd>A</kbd> | Select | <kbd>Right shift</kbd> |
 
 <kbd>Backspace</kbd> rewinds, <kbd>Esc</kbd> opens the menu, <kbd>F2</kbd> saves a state, <kbd>F3</kbd> picks
-a slot, <kbd>F4</kbd> loads it. Keys can be changed, and gamepads just work.
+a slot, <kbd>F4</kbd> loads it. Moving the mouse over the game brings up the same.
+
+Gamepads just work, menus included. The left trigger rewinds and the right one
+opens the menu. The top right corner says which one is connected and in what
+mode, and CONTROLS changes any button, even in the middle of a game.
 
 ## <img src="docs/media/signs/run.png" width="32" align="top" alt="" /> Run it
 
@@ -138,6 +142,7 @@ public/js/
   scene.js        sky, land, weather, and the snow on the windows
   themes.js       which theme goes with which dates
   player.js       Snes9x, saves and states
+  pads.js         gamepads: their names, their buttons and changing them
   pace.js         keeps the sound from cutting out on slow phones
   tube.js         the filters
   bps.js          BPS patching and CRC32

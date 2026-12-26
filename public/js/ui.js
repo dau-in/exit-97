@@ -75,6 +75,22 @@ export function menus(defs) {
   }
 }
 
+// The nearest of a list in a direction: straight ahead counts more than close by.
+export function toward(from, list, dir) {
+  const at = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+  const [l, t, r, b] = at(from), flat = dir === 'left' || dir === 'right';
+  let best = null, least = Infinity;
+  for (const n of list) {
+    const [L, T, R, B] = at(n);
+    const ahead = { left: l - R, right: L - r, up: t - B, down: T - b }[dir];
+    if (n === from || ahead < -4 || R === L) continue;
+    const aside = flat ? Math.max(0, T - b, t - B) : Math.max(0, L - r, l - R), off = flat ? Math.abs(T + B - t - b) : Math.abs(L + R - l - r);
+    const far = Math.max(0, ahead) + aside * 4 + off * .2;
+    if (far < least) { least = far; best = n; }
+  }
+  return best;
+}
+
 /* ---- Windows ---- */
 let scene, z = 1, ornament = () => null;
 export const useScene = (s, o) => { scene = s; ornament = o; };

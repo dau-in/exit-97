@@ -108,9 +108,15 @@ input::-webkit-search-cancel-button { display: none; }
   grid-template-columns: repeat(auto-fill, minmax(calc(100 * var(--u)), 1fr));
   background: var(--well); border: var(--u) solid; border-color: var(--face-lo) var(--face-hi) var(--face-hi) var(--face-lo); box-shadow: 0 0 0 var(--u) var(--ink);
 }
-.shelf p { grid-column: 1 / -1; }
+.shelf :is(p, h2) { grid-column: 1 / -1; }
+.shelf h2 { font: inherit; color: var(--go); }
+.shelf h2:not(:first-child) { margin-top: calc(4 * var(--u)); }
 .card { display: flex; flex-direction: column; min-width: 0; background: var(--well-2); border: var(--u) solid var(--face-lo); scroll-margin: calc(8 * var(--u)); }
 .card span { padding: calc(2 * var(--u)) calc(3 * var(--u)); height: calc(25 * var(--u)); overflow: hidden; overflow-wrap: anywhere; }
+.card small { font-size: inherit; padding: 0 calc(3 * var(--u)) var(--u); color: var(--dim); white-space: nowrap; overflow: hidden; min-height: calc(11 * var(--u)); }
+.card b { font-weight: inherit; color: var(--go); margin-right: calc(6 * var(--u)); }
+.card b:empty { display: none; }
+.card[aria-selected=true] small { color: #fff; }
 .pic { width: 100%; aspect-ratio: 256 / 224; background: #000; object-fit: contain; image-rendering: pixelated; display: block; }
 .card:hover { border-color: var(--face-hi); }
 .card[aria-selected=true] { background: var(--sel); border-color: #fff; outline: var(--u) solid #fff; color: #fff; }
@@ -147,6 +153,23 @@ input::-webkit-search-cancel-button { display: none; }
 #romstate.unset { color: var(--go); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: calc(4 * var(--u)) calc(10 * var(--u)); align-items: center; }
 .keys button { min-width: calc(60 * var(--u)); }
+#keys { width: min(100vw, calc(250 * var(--u))); }
+#keys .keys { grid-template-columns: auto 1fr 1fr; gap: calc(3 * var(--u)) calc(8 * var(--u)); }
+#keys .lit { color: var(--go-ink); background: var(--go); box-shadow: 0 0 0 calc(2 * var(--u)) var(--go); text-shadow: none; }
+.padded :focus { outline: var(--u) solid var(--go); }
+
+/* The gamepad in the menu bar */
+#padstate { margin-left: auto; display: flex; align-items: center; gap: calc(4 * var(--u)); white-space: nowrap; }
+#padstate img { width: calc(16 * var(--u)); height: calc(16 * var(--u)); image-rendering: pixelated; }
+#padstate.none { color: var(--dim); }
+#padstate.none img { filter: grayscale(1) brightness(.6); }
+.touch #padstate.none { display: none; }
+@media (max-width: 760px) { #padstate span { display: none; } }
+
+/* The strip over the game, for the mouse */
+#strip { display: none; position: fixed; z-index: 4; inset: 0 0 auto; gap: calc(5 * var(--u)); align-items: center; height: calc(16 * var(--u)); padding: 0 calc(4 * var(--u)); background: linear-gradient(var(--bar), var(--bar-hi) 50%, var(--bar)); border-bottom: var(--u) solid var(--ink); }
+.moving:not(.gui-open) #strip { display: flex; }
+body:not(.gui-open, .moving) { cursor: none; }
 
 #msg { position: fixed; z-index: 9500; left: calc(5 * var(--u)); bottom: calc(5 * var(--u)); max-width: calc(100vw - 10 * var(--u)); color: #fff; pointer-events: none; }
 #msg:not(:empty) { background: var(--ink); border: var(--u) solid var(--face-hi); padding: 0 calc(4 * var(--u)) var(--u); }

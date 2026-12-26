@@ -2,7 +2,7 @@
 // app still opens. The emulation core and the played patches are stored by the app itself.
 const CACHE = 'exit97-shell-1';
 const SHELL = ['/', '/style.css', '/app.webmanifest', '/fonts/exit97.woff2', '/icons/logo.png', '/icons/icon-192.png', '/icons/favicon-32.png',
-  ...['app', 'backup', 'bps', 'carols', 'credits', 'db', 'logbook', 'pace', 'player', 'roll', 'room', 'scene', 'sound', 'sprites', 'themes', 'touch', 'tube', 'ui'].map((n) => `/js/${n}.js`), '/vendor/nostalgist.js', '/vendor/fflate.js'];
+  ...['app', 'backup', 'bps', 'carols', 'credits', 'db', 'logbook', 'pace', 'pads', 'player', 'roll', 'room', 'scene', 'sound', 'sprites', 'themes', 'touch', 'tube', 'ui'].map((n) => `/js/${n}.js`), '/vendor/nostalgist.js', '/vendor/fflate.js'];
 
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); });
 self.addEventListener('activate', (e) => e.waitUntil((async () => {

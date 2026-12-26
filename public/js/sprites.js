@@ -1,6 +1,7 @@
-// Original 16x16 sprites for the Christmas theme. One letter per pixel.
+// Original 16x16 sprites, most of them for the Christmas theme. One letter per pixel.
 const PALETTE = { k: '#1c1330', w: '#fff6e6', s: '#cbbfdc', r: '#d02f42', d: '#8c1b33', g: '#36a05a', G: '#1d6340', y: '#ffc23d', b: '#5fb4ff', o: '#d98247', n: '#94542f', c: '#f6d3a8', i: '#8fc4ee' };
 export const CHRISTMAS = {
+  gamepad: '..................................................................kkkkkkkkkkkk...kssssssssssssk.ksskssssssssrsskkskkkssssssbsyskksskssskksssgsskksssssssssssssskkssskkkkkkkksssk.kkk........kkk.................................................................',
   bell: '.......yy.............kyyk...........kyyyyk.........kyyyyyyk........kywyyyyk.......kywyyyyyyk......kywyyyyyyk......kywyyyyyyk......kyyyyyyyok.....kywyyyyyyyok....kyyyyyyyyook...kyyyyyyyyyyook..kkkkkkkkkkkkkk.......kook.............kk.......................',
   candle: '.......y..............yy..............yoy............yoroy...........yorry............ooy..............k.............kkkkk...........kwwsk...........kwwsk..gg...g...kwwsk.gGg...ggg.kwwsk.ggG....gGgkwwskgGg....kkkkkkkkkkkkk....krrryyrrrdk......kkkkkkkkk....',
   tree: '.......yy.............yyyy.............yy.............kggk...........kgggGk.........kgrgggGk.........kggbGk.........kggggyGk.......kgbgggggGk.......kggrgGGk.......kgggggbgGk.....kgygggggggGk...kggggbggrgGGGk...kkkkknnkkkkk........knnk............kkkk......',

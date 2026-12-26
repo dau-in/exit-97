@@ -1,7 +1,7 @@
 import { unzipSync } from '../vendor/fflate.js';
 import { applyBps, normalizeRom, crc32 } from './bps.js';
 import * as db from './db.js';
-import { el, say, win, closeWin, menus, picker, closeDrop, dropOpen, useScene } from './ui.js';
+import { el, say, win, closeWin, menus, picker, closeDrop, dropOpen, useScene, toward } from './ui.js';
 import { createScene } from './scene.js';
 import { currentTheme } from './themes.js';
 import { sprite } from './sprites.js';
@@ -10,13 +10,14 @@ import { Tube, FILTERS } from './tube.js';
 import { credits } from './credits.js';
 import { setMusic, setSounds, sfx, chime, nowPlaying } from './sound.js';
 import { createPad } from './touch.js';
+import { watchPads, describe, inputName, isInput, PAD_KEYS } from './pads.js';
 import * as book from './logbook.js';
 import * as backup from './backup.js';
 
 const $ = (id) => document.getElementById(id);
 const theme = currentTheme();
 document.documentElement.dataset.theme = theme.id;
-const cfg = { snow: true, filter: 'sharp', curved: false, whole: false, aspect: '8:7', volume: 100, music: true, sounds: true, keys: { ...DEFAULT_KEYS } };
+const cfg = { snow: true, filter: 'sharp', curved: false, whole: false, aspect: '8:7', volume: 100, music: true, sounds: true, keys: { ...DEFAULT_KEYS }, pads: {} };
 const KEEP = 30; // played hacks whose patch stays stored, ready to run offline
 let rom = null, recent = [], game = null, tube = null, slot = 0, log = {}, pending = null, launching = false;
 
@@ -24,6 +25,7 @@ let rom = null, recent = [], game = null, tube = null, slot = 0, log = {}, pendi
 const isOpen = () => document.body.classList.contains('gui-open');
 function gui(open) {
   document.body.classList.toggle('gui-open', open);
+  document.body.classList.remove('moving');
   if (open) { pad.release(); held.clear(); }
   if (!game) return;
   if (open) game.pause();
@@ -34,11 +36,62 @@ function resume() { for (const id of ['pause', 'slots', 'load']) closeWin(id); g
 
 // Going back in time, whether it was asked for with the keyboard, a gamepad or a finger.
 const held = new Set();
-const goingBack = () => held.size > 0 || [...navigator.getGamepads?.() ?? []].some((p) => p?.buttons[6]?.pressed);
+const goingBack = () => held.size > 0 || pads.held().has('rewind');
 const pad = createPad({ menu: pause, hold: (button, down) => { game?.hold(button, down); if (button === 'rewind') held[down ? 'add' : 'delete']('touch'); } });
 const touching = (on) => { if (document.body.classList.contains('touch') !== on) { document.body.classList.toggle('touch', on); fit(); } };
 addEventListener('touchstart', () => touching(true), { capture: true, passive: true });
-addEventListener('gamepadconnected', () => touching(false));
+
+/* ---------- Gamepads ---------- */
+const pads = watchPads({
+  saved: (id) => Object.hasOwn(cfg.pads, id) ? cfg.pads[id] : {},
+  playing: () => !!game, open: isOpen, menu: pause, nav,
+  changed(how, about) {
+    if (how === 'in') { touching(false); say(about.known ? `Gamepad ready: ${about.name} (${about.mode}).` : `${about.name}: check its buttons in Config, Controls.`, 6000); }
+    if (how === 'out') { say(`${about.name} disconnected.`, 6000); if (about.mine && game && !isOpen()) pause(); }
+    paintPad(); if ($('keys')) keysWindow();
+  },
+});
+function paintPad() {
+  const b = $('padstate'), p = pads.current(), about = p && describe(p);
+  b.classList.toggle('none', !p);
+  b.lastChild.textContent = p ? `${about.mode} gamepad` : 'No gamepad';
+  b.title = p ? about.name : 'Press any button on your gamepad';
+}
+// The menus, from the couch. In Controls the buttons only light up, unless that is how you got there.
+function nav(to) {
+  const top = document.querySelector('.drop') ?? document.querySelector('.win.top'), away = !document.body.classList.contains('padded');
+  if (away && (top?.id === 'keys' || $('splash'))) return;
+  document.body.classList.add('padded');
+  const at = document.activeElement, inside = top?.contains(at);
+  if (to === 'menu') { if (game) resume(); return; }
+  if (to === 'back') {
+    if (dropOpen()) closeDrop(true); else if (game && (!top || top.id === 'pause')) resume(); else if (top && top.id !== 'load') closeWin(top.id);
+    return;
+  }
+  if (to === 'ok') {
+    if (at === document.body) return nav('down');
+    if (at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) at.click();
+    return;
+  }
+  const spots = [...(top?.classList.contains('drop') ? [top] : [$('bar'), top])].flatMap((n) => n ? [...n.querySelectorAll('button:not(:disabled), a, input')] : []).filter((n) => n.offsetParent);
+  const next = inside || $('bar').contains(at) ? toward(at, spots, to) : (top?.querySelector('.card[aria-selected=true]') ?? top?.querySelector('.body button:not(:disabled)') ?? top?.querySelector('button:not(:disabled)'));
+  next?.focus(); next?.scrollIntoView({ block: 'nearest' });
+}
+for (const t of ['pointermove', 'pointerdown']) addEventListener(t, (e) => { if (e.isTrusted) document.body.classList.remove('padded'); }, { passive: true });
+
+/* ---------- The strip over the game ---------- */
+// It shows up when the mouse moves and leaves with it. It never takes the focus, or Enter would press it.
+const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => {});
+const strip = el('nav', { id: 'strip', ariaLabel: 'Game', onpointerdown: (e) => e.preventDefault() },
+  ...[['Menu', () => pause()], ['Save state', () => saveState()], ['Load state', () => loadState()], ['Fullscreen', fullscreen]].map(([t, run]) => el('button', { className: 'bevel', tabIndex: -1, onclick: run }, t)),
+  el('span', { className: 'grow' }), el('button', { className: 'bevel', tabIndex: -1, onclick: () => quit() }, 'Quit'));
+document.body.append(strip);
+let idle;
+addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || !game || isOpen()) return;
+  document.body.classList.add('moving'); clearTimeout(idle);
+  idle = setTimeout(() => { if (!strip.matches(':hover')) document.body.classList.remove('moving'); }, 2200);
+}, { passive: true });
 
 // Carols are for the menu and for the season. A hack brings its own music, and so do the credits.
 const mood = () => { setMusic(cfg.music && theme.inSeason && !game && !$('credits')); setSounds(cfg.sounds); };
@@ -70,16 +123,16 @@ async function play(patch, hack) {
     // Keyed by hack id, so a save outlives an update of the hack. Local patches use their CRC.
     const key = hack.id ? `${hack.id}${hack.part ? `:${hack.part}` : ''}` : `crc:${crc32(patch)}`;
     game = await Player.launch({ rom: out, key, name: hack.name, keys: { ...cfg.keys }, volume: cfg.volume });
-    mood(); sfx('start');
+    const others = recent.filter((r) => r.key !== key);
+    recent = [{ key, hack }, ...others.slice(0, KEEP - 1)]; // before anything waits: the logbook writes on whoever is first
+    pads.announce(); mood(); sfx('start');
     try { tube = new Tube($('stage').firstChild); tube.isBack = goingBack; $('stage').append(tube.canvas); } catch (e) { console.error(e); tube = null; }
     fit();
     for (const id of ['rom', 'parts']) closeWin(id);
     resume();
     document.title = `${hack.name} - Exit 97`;
-    say(document.body.classList.contains('touch') ? hack.name : `${hack.name}. Esc for the menu.`);
+    say(document.body.classList.contains('touch') ? hack.name : `${hack.name}. Esc or the mouse for the menu.`);
     await db.set(`patch:${key}`, patch);
-    const others = recent.filter((r) => r.key !== key);
-    recent = [{ key, hack }, ...others.slice(0, KEEP - 1)];
     await db.set('recent', recent);
     writeDown(0);
     for (const r of others.slice(KEEP - 1)) await db.del(`patch:${r.key}`); // saves are kept
@@ -185,8 +238,8 @@ function paintRom() {
 const TABS = [['', 'All hacks'], ['hof', 'Hall of fame'], ['played', 'Played']];
 if (theme.inSeason) TABS.unshift(theme.preset);
 const linked = /^\d{1,9}$/.exec(new URLSearchParams(location.search).get('hack') ?? '')?.[0];
-const NO_FILTERS = { type: '', difficulty: '', tag: '', finished: '' };
-const find = { id: linked ?? '', preset: TABS[0][0], q: '', order: 'date', page: 1, ...NO_FILTERS };
+const NO_FILTERS = { type: '', difficulty: '', tag: '', length: '', finished: '' };
+const find = { id: linked ?? '', preset: TABS[0][0], q: '', order: 'best', page: 1, ...NO_FILTERS };
 let refresh = () => {}, chosen = null, request = 0, typing;
 
 const uid = (h) => h ? h.key ?? String(h.id) : '';
@@ -217,6 +270,8 @@ function filtersWindow() {
     one('type', [['standard', 'Standard'], ['kaizo', 'Kaizo'], ['puzzle', 'Puzzle'], ['tool_assisted', 'Tool-assisted']]),
     el('p', { className: 'dim' }, 'Style'),
     one('tag', [['traditional', 'Traditional'], ['vanilla', 'Vanilla'], ['exploration', 'Exploration'], ['gimmick', 'Gimmick'], ['variety', 'Variety']]),
+    el('p', { className: 'dim' }, 'Length'),
+    one('length', [['short', 'Up to 10 exits'], ['medium', '11 to 40'], ['long', 'More than 40']]),
     el('button', { className: 'check', role: 'checkbox', ariaChecked: String(!!find.finished), onclick: () => set({ finished: find.finished ? '' : '1' }) }, 'Finished hacks only, no demos'),
     el('div', { className: 'row' }, el('button', { className: 'bevel', onclick: () => set(NO_FILTERS) }, 'Clear')));
 }
@@ -226,6 +281,8 @@ async function copyLink(h) {
   try { await navigator.clipboard.writeText(url); say('Link copied.'); } catch { say(url, 12000); }
 }
 
+const exits = (h) => (h.length ?? '').replace(/^1 exit\(s\)/, '1 exit').replace('(s)', 's');
+const shelfOf = (h) => !(h.votes >= 3) ? 'New, or with few votes' : h.score >= 4.35 ? 'The favourites' : h.score >= 4 ? 'Also good' : 'Not for everyone';
 function loadWindow() {
   const shelf = el('div', { className: 'shelf', role: 'listbox', ariaLabel: 'Hacks' });
   const info = el('div', { className: 'info' });
@@ -236,7 +293,7 @@ function loadWindow() {
   const again = (change) => { Object.assign(find, { id: '', page: 1 }, change); load(); };
   refresh = () => { if ($('load')) again({}); };
   const filters = el('button', { className: 'bevel', onclick: filtersWindow }, 'Filters');
-  const order = picker('Order', find.order, [['date', 'Newest'], ['downloads', 'Most played'], ['rating', 'Best rated'], ['name', 'By name']], (order) => again({ order }));
+  const order = picker('Order', find.order, [['best', 'Best of all time'], ['downloads', 'Most played'], ['date', 'Newest'], ['name', 'By name']], (order) => again({ order }));
   let last = null;
   // A random page of whatever is being looked at, then a random hack on it.
   const surprise = el('button', { className: 'bevel', onclick: async () => {
@@ -257,7 +314,7 @@ function loadWindow() {
     const img = el('img', { className: 'pic', alt: `Screenshot of ${h.name}`, src: h.images[0] ?? '' });
     img.hidden = !h.images.length;
     const n = el('span', { hidden: h.images.length < 2 }, `1/${h.images.length}`);
-    const facts = [h.type, h.difficulty, h.length.replace(/^1 exit\(s\)/, '1 exit').replace('(s)', 's'), h.rating && `Rating ${Number(h.rating).toFixed(1)}`, h.sa1 && 'SA-1'];
+    const facts = [h.type, h.difficulty, exits(h), !!h.rating && `Rating ${Number(h.rating).toFixed(1)}${h.votes ? `, ${h.votes} ${h.votes === 1 ? 'vote' : 'votes'}` : ''}`, h.sa1 && 'SA-1'];
     info.replaceChildren(
       ...(h.images.length ? [el('button', { className: 'shot', ariaLabel: 'Next screenshot', onclick: () => { i = (i + 1) % h.images.length; img.src = h.images[i]; n.textContent = `${i + 1}/${h.images.length}`; } }, img, n)] : []),
       el('div', { className: 'about' },
@@ -273,13 +330,16 @@ function loadWindow() {
   const start = (h) => h.key ? replay(recent.find((r) => r.key === h.key)) : download(h);
   const render = (r) => {
     last = r;
-    count.textContent = `${r.total} ${r.total === 1 ? 'hack' : 'hacks'}${r.pages > 1 ? `, page ${r.page} of ${r.pages}` : ''}`;
+    count.textContent = r.of > r.total ? `${r.total} out of ${r.of.toLocaleString('en')} hacks` : `${r.total.toLocaleString('en')} ${r.total === 1 ? 'hack' : 'hacks'}${r.pages > 1 ? `, page ${r.page} of ${r.pages}` : ''}`;
     prev.hidden = next.hidden = r.pages < 2;
     prev.disabled = r.page <= 1; next.disabled = r.page >= r.pages;
-    shelf.replaceChildren(...(r.hacks.length ? r.hacks.map((h) => {
+    // The best come in groups, unless they would all fall in the same one.
+    const grouped = find.order === 'best' && !find.id && find.preset !== 'played' && new Set(r.hacks.map(shelfOf)).size > 1;
+    shelf.replaceChildren(...(r.hacks.length ? r.hacks.flatMap((h, i) => {
       const b = el('button', { className: 'card', role: 'option', value: uid(h), onclick: () => show(h), onfocus: () => show(h), ondblclick: () => start(h) },
-        el('img', { className: 'pic', loading: 'lazy', alt: '', ...(h.images[0] && { src: h.images[0] }) }), el('span', {}, h.name));
-      return b;
+        el('img', { className: 'pic', loading: 'lazy', alt: '', ...(h.images[0] && { src: h.images[0] }) }), el('span', {}, h.name),
+        el('small', {}, el('b', {}, h.rating ? Number(h.rating).toFixed(1) : ''), exits(h)));
+      return grouped && shelfOf(h) !== shelfOf(r.hacks[i - 1] ?? {}) ? [el('h2', {}, shelfOf(h)), b] : [b];
     }) : [el('p', {}, find.preset === 'played' && !find.q ? 'Hacks you play show up here, and work offline.' : 'Nothing found.')]));
     shelf.scrollTop = 0;
     show(r.hacks.find((h) => uid(h) === uid(chosen)) ?? r.hacks[0]);
@@ -309,9 +369,9 @@ function loadWindow() {
   }
   shelf.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && chosen) { e.preventDefault(); return start(chosen); }
-    const cards = [...shelf.querySelectorAll('.card')], cols = getComputedStyle(shelf).gridTemplateColumns.split(' ').length;
-    const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
-    if (d) { e.preventDefault(); cards[cards.indexOf(document.activeElement) + d]?.focus(); }
+    const cards = [...shelf.querySelectorAll('.card')], i = cards.indexOf(document.activeElement);
+    const to = { ArrowRight: () => cards[i + 1], ArrowLeft: () => cards[i - 1], ArrowDown: () => toward(cards[i], cards, 'down'), ArrowUp: () => toward(cards[i], cards, 'up') }[e.key];
+    if (to && i >= 0) { e.preventDefault(); to()?.focus(); }
   });
 
   win('load', 'Load a hack',
@@ -464,23 +524,45 @@ async function restoreWindow(data, after) {
 }
 // Settings from storage or from a backup: anything unknown or of the wrong type is left at its default.
 function useSettings(c = {}) {
-  for (const k of Object.keys(cfg)) if (k !== 'keys' && typeof c[k] === typeof cfg[k]) cfg[k] = c[k];
+  for (const k of Object.keys(cfg)) if (k !== 'keys' && k !== 'pads' && typeof c[k] === typeof cfg[k]) cfg[k] = c[k];
   if (!Object.hasOwn(FILTERS, cfg.filter)) cfg.filter = 'sharp';
   if (!(cfg.volume >= 0 && cfg.volume <= 100)) cfg.volume = 100;
   for (const b of Object.keys(DEFAULT_KEYS)) if (typeof c.keys?.[b] === 'string' && raKey(c.keys[b])) cfg.keys[b] = c.keys[b];
+  for (const [id, keys] of Object.entries(c.pads ?? {})) {
+    const good = Object.entries(keys ?? {}).filter(([b, i]) => Object.hasOwn(PAD_KEYS, b) && isInput(i));
+    if (good.length) cfg.pads = { ...cfg.pads, [id]: Object.fromEntries(good) };
+  }
 }
 
 const keyName = (code) => ({ ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', ShiftRight: 'Right shift', ShiftLeft: 'Left shift' })[code] ?? code.replace(/^(Key|Digit)/, '');
 let capture = null;
 function keysWindow() {
-  capture = null;
+  capture = null; pads.capture(null);
+  const p = pads.current(), about = p && describe(p), now = p && pads.keysOf(p);
+  const ask = (e, text) => { keysWindow(); const n = $('keys').querySelector(`[value="${e.currentTarget.value}"]`); n.textContent = text; n.focus(); return n.value.split(' ')[1]; };
+  const forKey = (b) => b in DEFAULT_KEYS ? el('button', { className: 'bevel', value: `key ${b}`, onclick: (e) => { capture = ask(e, 'Press a key'); } }, keyName(cfg.keys[b])) : el('span', { className: 'dim' }, 'Esc');
+  const forPad = (b) => p ? el('button', { className: 'bevel', value: `pad ${b}`, onclick: (e) => { const wanted = ask(e, 'Press a button'); pads.capture((q, input) => bindPad(q, wanted, input)); } }, inputName(p, now[b])) : el('span', { className: 'dim' }, '-');
   win('keys', 'Controls',
-    el('div', { className: 'keys' }, ...Object.keys(DEFAULT_KEYS).flatMap((b) => [el('span', {}, b), el('button', {
-      className: 'bevel', onclick: (e) => { e.currentTarget.textContent = 'Press a key'; capture = b; },
-    }, keyName(cfg.keys[b]))])),
-    el('p', { className: 'dim' }, 'Used from the next hack you load.'),
-    el('p', { className: 'dim' }, 'Gamepads work on their own: press a button.'),
-    el('div', { className: 'row' }, el('button', { className: 'bevel', onclick: () => { cfg.keys = { ...DEFAULT_KEYS }; saveCfg(); keysWindow(); } }, 'Back to defaults')));
+    el('p', { className: p ? 'hot' : '' }, p ? about.name : 'No gamepad yet. Connect one and press any button on it.'),
+    p && el('p', { className: 'dim' }, `${about.mode} mode. ${about.known ? 'Its buttons are known, so it is ready to play.' : 'It does not say which button is which, so set them below.'}`),
+    el('div', { className: 'keys' }, ...['', 'Keyboard', 'Gamepad'].map((t) => el('span', { className: 'dim' }, t)),
+      ...Object.keys(PAD_KEYS).flatMap((b) => [el('span', { id: `is-${b}` }, b), forKey(b), forPad(b)])),
+    el('p', { className: 'dim' }, p ? 'Press the gamepad to see each name light up. Its buttons change at once, the keys from the next hack you load.' : 'Used from the next hack you load.'),
+    el('div', { className: 'row' }, el('button', { className: 'bevel', onclick: () => { cfg.keys = { ...DEFAULT_KEYS }; if (p) delete cfg.pads[p.id]; saveCfg(); keysWindow(); } }, 'Back to defaults')));
+  lightUp();
+}
+function bindPad(p, b, input) {
+  const keys = { ...pads.keysOf(p) }, other = Object.keys(keys).find((k) => keys[k] === input);
+  if (other) keys[other] = keys[b]; // swap instead of binding it twice
+  keys[b] = input; cfg.pads = { ...cfg.pads, [p.id]: keys }; saveCfg(); sfx('press'); keysWindow();
+}
+let lit = 0;
+function lightUp() {
+  cancelAnimationFrame(lit);
+  if (!$('keys')) return pads.capture(null);
+  const p = pads.current(), now = p ? pads.pressed(p) : new Set();
+  for (const b of Object.keys(PAD_KEYS)) $(`is-${b}`)?.classList.toggle('lit', now.has(b));
+  lit = requestAnimationFrame(lightUp);
 }
 
 async function slotsWindow() {
@@ -536,15 +618,19 @@ menus([
     needsGame('Save state', saveState, 'F2'), needsGame('Load state', async () => { if (await loadState()) resume(); }, 'F4'), needsGame('Pick a slot', slotsWindow, 'F3'), '-',
     needsGame('Quit', quit),
   ]],
-  ['Config', 'Config', () => [{ text: 'Controls', run: keysWindow }, { text: 'Video', run: videoWindow }, { text: 'Sound', run: soundWindow }, { text: 'Fullscreen', run: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() }]],
+  ['Config', 'Config', () => [{ text: 'Controls', run: keysWindow }, { text: 'Video', run: videoWindow }, { text: 'Sound', run: soundWindow }, { text: 'Fullscreen', run: fullscreen }]],
   ['Misc', 'Misc', () => [{ text: 'Logbook', run: logbookWindow }, { text: 'Backup', run: backupWindow }, { text: 'Hotkeys', run: hotkeysWindow }, ...(install ? [{ text: 'Install app', run: async () => { const p = install; install = null; p.prompt(); } }] : []), '-', { text: 'Credits', run: creditsWindow }]],
 ]);
+
+$('bar').append(el('button', { id: 'padstate', ariaLabel: 'Gamepad', onclick: () => keysWindow() }, el('img', { src: sprite('gamepad').toDataURL(), alt: '' }), el('span')));
+paintPad();
 
 /* ---------- Keyboard ---------- */
 addEventListener('keyup', (e) => { if (e.code === game?.keys.rewind) held.delete('key'); }, true);
 addEventListener('keydown', (e) => {
-  if (e.isTrusted) touching(false);
+  if (e.isTrusted) { touching(false); document.body.classList.remove('padded'); }
   if (game && !isOpen() && e.code === game.keys.rewind) held.add('key');
+  if (pads.waiting() && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return keysWindow(); }
   if (capture && $('keys')) {
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.code !== 'Escape') {

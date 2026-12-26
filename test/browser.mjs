@@ -11,7 +11,7 @@ export async function setup({ target = testRom(0x03e0), ...options } = {}) { // 
   const base = forceCrc(testRom(0x001f), SMW_CRC, 0x70000);
   const bps = makeBps(base, target, [[1, target.length, target]]);
   const zip = (o) => Buffer.from(zipSync(o));
-  const hack = (id, name) => ({ id, name, authors: ['Tester'], date: 1789885826, tags: [], images: [], rating: 5, file: `${id}.zip`, difficulty: 'Casual', type: 'Standard', length: '1 exit(s)', description: '<img src=x onerror=window.pwned=1>' });
+  const hack = (id, name) => ({ id, name, authors: ['Tester'], date: 1789885826, tags: [], images: [], rating: 5, votes: 9, score: 4.6, file: `${id}.zip`, difficulty: 'Casual', type: 'Standard', length: '1 exit(s)', description: '<img src=x onerror=window.pwned=1>' });
 
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -19,6 +19,15 @@ export async function setup({ target = testRom(0x03e0), ...options } = {}) { // 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
+  // A gamepad in the second slot, as when something else took the first. It has to be there before the app asks.
+  await page.addInitScript(() => {
+    window.pad = null; navigator.getGamepads = () => [null, window.pad];
+    window.GamepadEvent = class extends Event { constructor(type, { gamepad }) { super(type); this.gamepad = gamepad; } }; // the real one wants a real gamepad
+    window.plug = (id = 'Test (STANDARD GAMEPAD)', mapping = 'standard', axes = [0, 0, 0, 0]) => { window.pad = { id, index: 1, connected: true, mapping, timestamp: 1, axes, buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; dispatchEvent(new GamepadEvent('gamepadconnected', { gamepad: window.pad })); };
+    window.unplug = () => { const gamepad = window.pad; window.pad = null; dispatchEvent(new GamepadEvent('gamepaddisconnected', { gamepad })); };
+    window.frames = (n = 3) => new Promise((ok) => { const f = () => n-- ? requestAnimationFrame(f) : ok(); f(); });
+    window.press = (i, down = true) => { window.pad.buttons[i] = { pressed: down, touched: down, value: down ? 1 : 0 }; };
+  });
   const errors = [];
   page.on('pageerror', (e) => { if (!/Wake Lock/.test(e.message)) errors.push(e.message); }); // always denied in headless Chromium
   const mock = async () => {

@@ -23,11 +23,9 @@ async function desk() {
     await page.screenshot({ path: `${out}/rewind.png` });
     let b = a; await until(async () => (b = await frames()) < a, 'rewind'); await page.keyboard.up('Backspace'); step('rewind takes the game back');
     let c = b; await until(async () => (c = await frames()) > a, 'the game to go on'); if (process.env.VERBOSE) console.log({ a, b, c }); step('and it goes on from there');
-    await page.evaluate(() => { const pad = { id: 'Test (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }; window.pad = pad; navigator.getGamepads = () => [pad, null, null, null]; const e = new Event('gamepadconnected'); e.gamepad = pad; dispatchEvent(e); });
+    await page.evaluate(() => plug());
     await page.waitForTimeout(2000); const d = await frames();
-    await page.evaluate(() => { pad.buttons[6] = { pressed: true, touched: true, value: 1 }; pad.timestamp++; });
-    await until(async () => await frames() < d, 'the left trigger');
-    await page.evaluate(() => { pad.buttons[6] = { pressed: false, touched: false, value: 0 }; pad.timestamp++; });
+    await until(async () => { await page.evaluate(async () => { press(6); await frames(20); press(6, false); await frames(); }); return await frames() < d; }, 'the left trigger');
     step('the left trigger of a gamepad rewinds too');
 
     await page.keyboard.press('F2'); await msg('State 0 saved'); await menuFromGame();

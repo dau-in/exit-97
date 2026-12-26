@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { applyBps, normalizeRom } from '../public/js/bps.js';
 import { makeBps, crc32, forceCrc, testRom, SMW_CRC } from './helpers.mjs';
 import { GET as download } from '../api/download.js';
-import { matches, slim } from '../lib/smwc.js';
+import { matches, slim, score, sorters, isChristmas } from '../lib/smwc.js';
+import { bindings, pressed, describe, inputName, isInput } from '../public/js/pads.js';
 import { currentTheme } from '../public/js/themes.js';
 import { CAROLS, parse, compose } from '../public/js/carols.js';
 import { tick, years, yearOf, merge } from '../public/js/logbook.js';
@@ -58,11 +59,42 @@ test('themes follow the calendar, across the new year', () => {
 });
 
 test('local filters match like the API ones', () => {
-  const h = { name: 'Snow Land', types: ['kaizo'], level: 'diff_3', tags: ['vanilla'], demo: true };
-  const none = { q: '', type: '', levels: [], tag: '', finished: false };
+  const h = { name: 'Snow Land', types: ['kaizo'], level: 'diff_3', tags: ['vanilla'], exits: 12, demo: true };
+  const none = { q: '', type: '', levels: [], tag: '', length: '', finished: false };
   assert.ok(matches(h, none));
-  assert.ok(matches(h, { ...none, q: 'snow', type: 'kaizo', levels: ['diff_2', 'diff_3'], tag: 'vanilla' }));
-  for (const f of [{ q: 'sun' }, { type: 'puzzle' }, { levels: ['diff_1'] }, { tag: 'variety' }, { finished: true }]) assert.ok(!matches(h, { ...none, ...f }));
+  assert.ok(matches(h, { ...none, q: 'snow', type: 'kaizo', levels: ['diff_2', 'diff_3'], tag: 'vanilla', length: 'medium' }));
+  for (const f of [{ q: 'sun' }, { type: 'puzzle' }, { levels: ['diff_1'] }, { tag: 'variety' }, { length: 'short' }, { finished: true }]) assert.ok(!matches(h, { ...none, ...f }));
+});
+
+test('the best need more than one happy vote', () => {
+  const h = (name, rating, votes) => ({ name, votes, score: score(rating, votes), downloads: 1 });
+  const list = [h('one vote', 5, 1), h('bad', 2.5, 28), h('loved', 4.8, 15), h('good', 4.2, 5), h('unrated', 0, 0)].sort(sorters.best);
+  assert.deepEqual(list.map((x) => x.name), ['loved', 'good', 'bad', 'one vote', 'unrated']);
+});
+
+test('the Christmas list leaves the other holidays out', () => {
+  const h = (name, tags = [], description = '') => isChristmas({ name, tags, description });
+  assert.ok(h('Santa in trouble') && h('Snow', ['christmas']) && h('Gift', ['holiday'], 'Made for Christmas'));
+  assert.ok(!h('The Halloween Island', ['holiday'], 'Boo') && !h('Pride', ['holiday']));
+});
+
+test('gamepads: buttons, sticks and hats become the same twelve buttons', () => {
+  const pad = (o) => ({ id: 'x', mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), ...o });
+  const on = (p, i) => { p.buttons[i] = { pressed: true, value: 1 }; return p; }, now = (p, saved) => [...pressed(p, bindings(p, saved))].sort();
+  assert.deepEqual(now(on(pad(), 0)), ['b']); assert.deepEqual(now(on(pad(), 0), { b: 'b1', a: 'b0' }), ['a']);
+  assert.deepEqual(now(pad({ axes: [-1, .9, 0, 0] })), ['down', 'left']);
+  const hat = (v) => now(pad({ mapping: '', axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, v] }));
+  assert.deepEqual([hat(-1), hat(-5 / 7), hat(1 / 7), hat(1), hat(9 / 7), hat(0)], [['up'], ['right', 'up'], ['down'], ['left', 'up'], [], []]);
+  for (const bad of ['b', 'b123', 'a1', 'h9:1', 3, '__proto__']) assert.ok(!isInput(bad));
+});
+
+test('gamepads: they are called by their name and their mode', () => {
+  const of = (id, mapping = 'standard') => { const d = describe({ id, mapping }); return [d.name, d.mode, d.kind]; };
+  assert.deepEqual(of('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), ['Xbox 360 Controller', 'XInput', 'xbox']);
+  assert.deepEqual(of('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'), ['Wireless Controller', 'Standard', 'playstation']);
+  assert.deepEqual(of('057e-2009-Pro Controller'), ['Pro Controller', 'Standard', 'nintendo']);
+  assert.deepEqual(of('USB Gamepad (Vendor: 0079 Product: 0011)', ''), ['USB Gamepad', 'Generic', '']);
+  assert.equal(inputName({ id: '057e-2009-Pro Controller', mapping: 'standard' }, 'b0'), 'B');
 });
 
 test('carols: the tune and the chords last the same', () => {

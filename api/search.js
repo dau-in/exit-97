@@ -6,14 +6,15 @@ export async function GET(request) {
     const result = await search({
       q: (p.get('q') ?? '').trim().slice(0, 80),
       page: Math.max(1, Math.min(500, parseInt(p.get('page'), 10) || 1)),
-      order: p.get('order') ?? 'date',
+      order: p.get('order') ?? 'best',
       type: p.get('type') ?? '',
       difficulty: p.get('difficulty') ?? '',
       tag: p.get('tag') ?? '',
+      length: p.get('length') ?? '',
       finished: p.get('finished') === '1',
       preset: p.get('preset') ?? '',
     });
-    const ttl = p.get('preset') === 'christmas' ? 21600 : 1800;
+    const ttl = result.of ? 21600 : 1800; // lists put together here cost several requests, and change slowly
     return Response.json(result, {
       headers: { 'Cache-Control': `public, max-age=60, s-maxage=${ttl}, stale-while-revalidate=86400` },
     });
