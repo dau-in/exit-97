@@ -113,9 +113,16 @@ input::-webkit-search-cancel-button { display: none; }
 .shelf h2:not(:first-child) { margin-top: calc(4 * var(--u)); }
 .card { display: flex; flex-direction: column; min-width: 0; background: var(--well-2); border: var(--u) solid var(--face-lo); scroll-margin: calc(8 * var(--u)); }
 .card span { padding: calc(2 * var(--u)) calc(3 * var(--u)); height: calc(25 * var(--u)); overflow: hidden; overflow-wrap: anywhere; }
-.card small { font-size: inherit; padding: 0 calc(3 * var(--u)) var(--u); color: var(--dim); white-space: nowrap; overflow: hidden; min-height: calc(11 * var(--u)); }
-.card b { font-weight: inherit; color: var(--go); margin-right: calc(6 * var(--u)); }
-.card b:empty { display: none; }
+.card small { display: flex; justify-content: space-between; align-items: center; gap: calc(3 * var(--u)); font-size: inherit; padding: 0 calc(3 * var(--u)) var(--u); color: var(--dim); white-space: nowrap; overflow: hidden; min-height: calc(12 * var(--u)); }
+.card em { font-style: normal; }
+.stars {
+  flex: none; width: calc(40 * var(--u)); height: calc(7 * var(--u)); background: linear-gradient(90deg, var(--go) calc(var(--rate) * 20%), var(--off) 0);
+  --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 7' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM1 6h1v1h-1zM5 6h1v1h-1z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--star) 0 0 / calc(8 * var(--u)) 100% repeat-x; mask: var(--star) 0 0 / calc(8 * var(--u)) 100% repeat-x;
+}
+.card[aria-selected=true] .stars { background: linear-gradient(90deg, var(--go) calc(var(--rate) * 20%), var(--sel-lo) 0); }
+.rate { display: flex; flex-wrap: wrap; align-items: center; gap: var(--u) calc(5 * var(--u)); color: var(--dim); }
+.rate b { font-weight: inherit; color: var(--go); }
 .card[aria-selected=true] small { color: #fff; }
 .pic { width: 100%; aspect-ratio: 256 / 224; background: #000; object-fit: contain; image-rendering: pixelated; display: block; }
 .card:hover { border-color: var(--face-hi); }

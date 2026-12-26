@@ -11,7 +11,7 @@ export async function setup({ target = testRom(0x03e0), ...options } = {}) { // 
   const base = forceCrc(testRom(0x001f), SMW_CRC, 0x70000);
   const bps = makeBps(base, target, [[1, target.length, target]]);
   const zip = (o) => Buffer.from(zipSync(o));
-  const hack = (id, name) => ({ id, name, authors: ['Tester'], date: 1789885826, tags: [], images: [], rating: 5, votes: 9, score: 4.6, file: `${id}.zip`, difficulty: 'Casual', type: 'Standard', length: '1 exit(s)', description: '<img src=x onerror=window.pwned=1>' });
+  const hack = (id, name) => ({ id, name, authors: ['Tester'], date: 1789885826, tags: [], images: [], rating: 4.5, votes: 9, downloads: 2887, score: 4.6, file: `${id}.zip`, difficulty: 'Casual', type: 'Standard', length: '1 exit(s)', description: '<img src=x onerror=window.pwned=1>' });
 
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}`;

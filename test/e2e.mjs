@@ -8,6 +8,7 @@ try {
   await page.goto(url);
   await page.waitForSelector('#splash'); await page.waitForTimeout(700); await page.screenshot({ path: `${out}/splash.png` });
   await page.waitForSelector('.card');
+  assert.match(await page.textContent('.card'), /9 votes.*1 exit.*2\.9K/); assert.equal(await page.getAttribute('.card .stars', 'aria-label'), '4.5 out of 5'); step('each hack shows its stars, votes and downloads');
   assert.equal(await page.$('#rom'), null); step('the ROM is not asked for up front');
   await page.click('#romstate'); await pick('#rom .go', 'wrong.sfc', testRom(5));
   await page.waitForSelector('#rom .hot'); step('refuses the wrong ROM');

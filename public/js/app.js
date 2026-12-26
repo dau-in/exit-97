@@ -282,6 +282,14 @@ async function copyLink(h) {
 }
 
 const exits = (h) => (h.length ?? '').replace(/^1 exit\(s\)/, '1 exit').replace('(s)', 's');
+const plural = (n, one) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`;
+const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+// Five stars, filled up to the rating. Played hacks may come from before votes were kept, or from a file.
+const stars = (h) => {
+  const n = el('i', { className: 'stars', role: 'img', ariaLabel: `${Number(h.rating).toFixed(1)} out of 5` });
+  n.style.setProperty('--rate', Math.max(0, Math.min(5, Number(h.rating) || 0)));
+  return n;
+};
 const shelfOf = (h) => !(h.votes >= 3) ? 'New, or with few votes' : h.score >= 4.35 ? 'The favourites' : h.score >= 4 ? 'Also good' : 'Not for everyone';
 function loadWindow() {
   const shelf = el('div', { className: 'shelf', role: 'listbox', ariaLabel: 'Hacks' });
@@ -293,7 +301,7 @@ function loadWindow() {
   const again = (change) => { Object.assign(find, { id: '', page: 1 }, change); load(); };
   refresh = () => { if ($('load')) again({}); };
   const filters = el('button', { className: 'bevel', onclick: filtersWindow }, 'Filters');
-  const order = picker('Order', find.order, [['best', 'Best of all time'], ['downloads', 'Most played'], ['date', 'Newest'], ['name', 'By name']], (order) => again({ order }));
+  const order = picker('Order', find.order, [['best', 'Best of all time'], ['downloads', 'Most downloaded'], ['date', 'Newest'], ['name', 'By name']], (order) => again({ order }));
   let last = null;
   // A random page of whatever is being looked at, then a random hack on it.
   const surprise = el('button', { className: 'bevel', onclick: async () => {
@@ -314,12 +322,16 @@ function loadWindow() {
     const img = el('img', { className: 'pic', alt: `Screenshot of ${h.name}`, src: h.images[0] ?? '' });
     img.hidden = !h.images.length;
     const n = el('span', { hidden: h.images.length < 2 }, `1/${h.images.length}`);
-    const facts = [h.type, h.difficulty, exits(h), !!h.rating && `Rating ${Number(h.rating).toFixed(1)}${h.votes ? `, ${h.votes} ${h.votes === 1 ? 'vote' : 'votes'}` : ''}`, h.sa1 && 'SA-1'];
+    const facts = [h.type, h.difficulty, exits(h), h.sa1 && 'SA-1'];
     info.replaceChildren(
       ...(h.images.length ? [el('button', { className: 'shot', ariaLabel: 'Next screenshot', onclick: () => { i = (i + 1) % h.images.length; img.src = h.images[i]; n.textContent = `${i + 1}/${h.images.length}`; } }, img, n)] : []),
       el('div', { className: 'about' },
         el('h2', { className: h.name.length > 14 ? 'long' : '' }, h.name),
         el('p', { className: 'dim' }, h.id ? `By ${h.authors.join(', ') || 'unknown'}, ${new Date(h.date * 1000).getFullYear()}` : 'From a file of yours'),
+        (h.rating > 0 || h.votes === 0 || h.downloads > 0) && el('div', { className: 'rate' },
+          ...(h.rating > 0 ? [stars(h), el('b', {}, Number(h.rating).toFixed(1))] : []),
+          h.votes >= 0 && el('span', {}, h.votes ? plural(h.votes, 'vote') : 'No votes yet'),
+          h.downloads > 0 && el('span', {}, plural(h.downloads, 'download'))),
         el('div', { className: 'facts' }, ...facts.filter(Boolean).map((t) => el('span', {}, t))),
         el('p', {}, h.description),
         h.id && el('p', {}, el('a', { href: `https://www.smwcentral.net/?p=section&a=details&id=${h.id}`, target: '_blank', rel: 'noopener' }, 'SMW Central page'))),
@@ -338,7 +350,8 @@ function loadWindow() {
     shelf.replaceChildren(...(r.hacks.length ? r.hacks.flatMap((h, i) => {
       const b = el('button', { className: 'card', role: 'option', value: uid(h), onclick: () => show(h), onfocus: () => show(h), ondblclick: () => start(h) },
         el('img', { className: 'pic', loading: 'lazy', alt: '', ...(h.images[0] && { src: h.images[0] }) }), el('span', {}, h.name),
-        el('small', {}, el('b', {}, h.rating ? Number(h.rating).toFixed(1) : ''), exits(h)));
+        el('small', {}, ...(h.rating > 0 ? [stars(h), el('em', {}, h.votes ? plural(h.votes, 'vote') : '')] : [h.votes === 0 ? 'No votes yet' : ''])),
+        el('small', {}, exits(h), h.downloads > 0 && el('em', { ariaLabel: plural(h.downloads, 'download') }, `↓ ${short.format(h.downloads)}`)));
       return grouped && shelfOf(h) !== shelfOf(r.hacks[i - 1] ?? {}) ? [el('h2', {}, shelfOf(h)), b] : [b];
     }) : [el('p', {}, find.preset === 'played' && !find.q ? 'Hacks you play show up here, and work offline.' : 'Nothing found.')]));
     shelf.scrollTop = 0;
